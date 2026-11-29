@@ -732,6 +732,53 @@
     .reveal { opacity: 1; transform: none; transition: none; }
   }
 
+  /* ── VISIONNEUSE PHOTO ── */
+  .lightbox {
+    position: fixed; inset: 0; z-index: 2000;
+    background: rgba(0,0,0,0.96);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.4s var(--ease);
+    touch-action: pan-y;
+  }
+  .lightbox.open { opacity: 1; pointer-events: all; }
+  .lightbox-img {
+    max-width: calc(100vw - 160px); max-height: calc(100vh - 140px); max-height: calc(100svh - 140px);
+    object-fit: contain; display: block;
+    transform: scale(0.97); transition: transform 0.5s var(--ease), opacity 0.25s;
+    user-select: none; -webkit-user-drag: none;
+  }
+  .lightbox.open .lightbox-img { transform: scale(1); }
+  .lightbox-img.fading { opacity: 0; }
+  .lb-btn {
+    position: absolute; background: none; border: none; color: var(--white);
+    cursor: none; display: flex; align-items: center; justify-content: center;
+    min-width: 44px; min-height: 44px; transition: opacity 0.3s;
+  }
+  .lb-btn:hover { opacity: 0.5; }
+  .lb-close {
+    top: calc(24px + env(safe-area-inset-top)); right: calc(32px + env(safe-area-inset-right));
+    font-size: 0.65rem; letter-spacing: 0.2em; text-transform: uppercase; gap: 12px;
+  }
+  .lb-close::before { content: ''; display: block; width: 20px; height: 1px; background: var(--white); }
+  .lb-prev, .lb-next { top: 50%; transform: translateY(-50%); width: 56px; height: 56px; }
+  .lb-prev { left: calc(24px + env(safe-area-inset-left)); }
+  .lb-next { right: calc(24px + env(safe-area-inset-right)); }
+  .lb-prev svg, .lb-next svg { width: 28px; height: 28px; stroke: var(--white); fill: none; stroke-width: 1; }
+  .lb-count {
+    position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    font-size: 0.65rem; letter-spacing: 0.25em; color: rgba(245,244,242,0.5); font-feature-settings: "tnum";
+  }
+  @media (hover: none), (pointer: coarse) { .lb-btn { cursor: auto; } }
+  @media (max-width: 768px) {
+    .lightbox-img { max-width: 100vw; max-height: calc(100svh - 150px); }
+    .lb-prev, .lb-next { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); transform: none; }
+    .lb-prev { left: calc(12px + env(safe-area-inset-left)); }
+    .lb-next { right: calc(12px + env(safe-area-inset-right)); }
+    .lb-close { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); font-size: 0.72rem; }
+    .lb-count { bottom: calc(26px + env(safe-area-inset-bottom)); font-size: 0.72rem; }
+  }
+
   /* Smooth scrollbar */
   ::-webkit-scrollbar { width: 1px; }
   ::-webkit-scrollbar-track { background: var(--black); }
@@ -1168,6 +1215,14 @@
   </div>
 </div>
 
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo agrandie">
+  <button class="lb-btn lb-close" id="lbClose">Fermer</button>
+  <button class="lb-btn lb-prev" id="lbPrev" aria-label="Photo précédente"><svg viewBox="0 0 24 24"><polyline points="15 4 7 12 15 20"/></svg></button>
+  <img class="lightbox-img" id="lbImg" alt="">
+  <button class="lb-btn lb-next" id="lbNext" aria-label="Photo suivante"><svg viewBox="0 0 24 24"><polyline points="9 4 17 12 9 20"/></svg></button>
+  <div class="lb-count" id="lbCount"></div>
+</div>
+
 <script>
   // ── CURSOR
   const cursor = document.getElementById('cursor');
@@ -1190,7 +1245,7 @@
   }
   if (finePointer) animateRing();
 
-  document.querySelectorAll('a, button, .work-item, .video-item, .photo-item').forEach(el => {
+  document.querySelectorAll('a, button, .work-item, .video-item, .photo-item, .lb-btn').forEach(el => {
     el.addEventListener('mouseenter', () => cursor.classList.add('expand'));
     el.addEventListener('mouseleave', () => cursor.classList.remove('expand'));
   });
@@ -1227,6 +1282,54 @@
     if (e.target === this) closeModal();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+  // ── VISIONNEUSE PHOTO
+  const lb = document.getElementById('lightbox');
+  const lbImg = document.getElementById('lbImg');
+  const lbCount = document.getElementById('lbCount');
+  const photos = [...document.querySelectorAll('.photo-item .photo-img')];
+  let lbIndex = 0;
+  function showPhoto(i) {
+    lbIndex = (i + photos.length) % photos.length;
+    lbImg.classList.add('fading');
+    const src = photos[lbIndex].currentSrc || photos[lbIndex].src;
+    const pre = new Image();
+    pre.onload = pre.onerror = () => { lbImg.src = src; lbImg.alt = photos[lbIndex].alt || ''; lbImg.classList.remove('fading'); };
+    pre.src = src;
+    lbCount.textContent = (lbIndex + 1) + ' / ' + photos.length;
+  }
+  function openLightbox(i) {
+    showPhoto(i);
+    lb.classList.add('open');
+    document.body.style.overflow = 'hidden';
+  }
+  function closeLightbox() {
+    lb.classList.remove('open');
+    document.body.style.overflow = '';
+  }
+  document.querySelectorAll('.photo-item').forEach((item, i) => {
+    item.addEventListener('click', () => openLightbox(i));
+  });
+  document.getElementById('lbClose').addEventListener('click', closeLightbox);
+  document.getElementById('lbPrev').addEventListener('click', e => { e.stopPropagation(); showPhoto(lbIndex - 1); });
+  document.getElementById('lbNext').addEventListener('click', e => { e.stopPropagation(); showPhoto(lbIndex + 1); });
+  lb.addEventListener('click', e => { if (e.target === lb) closeLightbox(); });
+  document.addEventListener('keydown', e => {
+    if (!lb.classList.contains('open')) return;
+    if (e.key === 'Escape') closeLightbox();
+    if (e.key === 'ArrowLeft') showPhoto(lbIndex - 1);
+    if (e.key === 'ArrowRight') showPhoto(lbIndex + 1);
+  });
+  // Glisser le doigt pour changer de photo
+  let touchX = null, touchY = null;
+  lb.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; }, { passive: true });
+  lb.addEventListener('touchend', e => {
+    if (touchX === null) return;
+    const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) showPhoto(lbIndex + (dx < 0 ? 1 : -1));
+    else if (dy > 90 && Math.abs(dy) > Math.abs(dx)) closeLightbox();
+    touchX = touchY = null;
+  });
 
   // ── SCROLL REVEAL
   const revealEls = document.querySelectorAll('.reveal');
