@@ -821,11 +821,28 @@
 <!-- HERO -->
 <section id="hero">
   <div class="hero-image-wrap">
-    <img
-      id="hero-image"
-      src="MacBook Pro 14_ - 2.jpg"
-      fetchpriority="high"
-    >
+    <svg id="hero-image" viewBox="0 0 1512 982" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Logo Lusee production : un œil dans un viseur">
+      <defs>
+        <clipPath id="eyeClip">
+          <path transform="translate(760 493.8) rotate(7.6)" d="M -84 0 Q 0 -72 84 0 Q 0 72 -84 0 Z"/>
+        </clipPath>
+      </defs>
+      <rect width="1512" height="982" fill="#050505"/>
+      <g fill="none" stroke="#f3f2ef" stroke-width="10" stroke-linejoin="round">
+        <path d="M 636 499 V 551 H 673"/>
+        <path d="M 839 429.5 H 875.5 V 482"/>
+      </g>
+      <g clip-path="url(#eyeClip)">
+        <g id="iris">
+          <circle cx="758.75" cy="492" r="40.5" fill="#050505" stroke="#f3f2ef" stroke-width="11"/>
+          <path id="cloud" fill="none" stroke="#ece5cf" stroke-width="3" stroke-linejoin="round"
+            transform="translate(761 489.5)"
+            d="M -17 21 H 17 A 9.5 9.5 0 0 0 19.5 2.5 A 8 8 0 0 0 9.5 -6 A 15 15 0 0 0 -17 -3 A 12 12 0 0 0 -17 21 Z"/>
+        </g>
+      </g>
+      <path transform="translate(760 493.8) rotate(7.6)" d="M -89 0 Q 0 -80 89 0 Q 0 80 -89 0 Z"
+        fill="none" stroke="#f3f2ef" stroke-width="9" stroke-linejoin="miter" stroke-miterlimit="8"/>
+    </svg>
   </div>
   <div class="hero-grain"></div>
 
@@ -1287,6 +1304,49 @@
     if (e.target === this) closeModal();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+  // ── ŒIL : l'iris suit la souris (ou le doigt)
+  (function () {
+    const svg = document.getElementById('hero-image');
+    const iris = document.getElementById('iris');
+    if (!svg || !iris) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const EYE_X = 759, EYE_Y = 492;     // centre de l'iris dans le dessin
+    const MAX_X = 30, MAX_Y = 13;        // déplacement maximum (reste dans l'œil)
+    let tx = 0, ty = 0, cx = 0, cy = 0, running = false;
+
+    function eyeOnScreen() {
+      const m = svg.getScreenCTM();
+      if (!m) return null;
+      const pt = svg.createSVGPoint(); pt.x = EYE_X; pt.y = EYE_Y;
+      return pt.matrixTransform(m);
+    }
+    function aim(clientX, clientY) {
+      const eye = eyeOnScreen(); if (!eye) return;
+      const dx = clientX - eye.x, dy = clientY - eye.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const reach = Math.min(1, dist / 260);          // plus la souris est loin, plus l'iris va au bord
+      tx = (dx / dist) * MAX_X * reach;
+      ty = (dy / dist) * MAX_Y * reach;
+      if (!running) { running = true; requestAnimationFrame(tick); }
+    }
+    function tick() {
+      cx += (tx - cx) * 0.12; cy += (ty - cy) * 0.12;
+      iris.setAttribute('transform', `translate(${cx.toFixed(2)} ${cy.toFixed(2)})`);
+      if (Math.abs(tx - cx) > 0.05 || Math.abs(ty - cy) > 0.05) requestAnimationFrame(tick);
+      else running = false;
+    }
+    function rest() { tx = 0; ty = 0; if (!running) { running = true; requestAnimationFrame(tick); } }
+
+    if (reduce) return;
+    document.addEventListener('mousemove', e => {
+      if (window.scrollY < window.innerHeight) aim(e.clientX, e.clientY);
+    });
+    document.documentElement.addEventListener('mouseleave', rest);
+    document.getElementById('hero').addEventListener('touchmove', e => aim(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+    document.getElementById('hero').addEventListener('touchstart', e => aim(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+    document.getElementById('hero').addEventListener('touchend', () => setTimeout(rest, 900));
+  })();
 
   // ── VISIONNEUSE PHOTO
   const lb = document.getElementById('lightbox');
