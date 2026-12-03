@@ -758,12 +758,12 @@
   }
   .lightbox.open .lightbox-img { transform: scale(1); }
   .lightbox-img.fading { opacity: 0; }
-  /* Effet glissé entre deux photos */
-  .lightbox.open .lightbox-img.slide-out-l { transform: translateX(-12vw); opacity: 0; transition: transform 0.35s var(--ease), opacity 0.3s; }
-  .lightbox.open .lightbox-img.slide-out-r { transform: translateX(12vw); opacity: 0; transition: transform 0.35s var(--ease), opacity 0.3s; }
-  .lightbox.open .lightbox-img.slide-from-r { transform: translateX(12vw); opacity: 0; transition: none; }
-  .lightbox.open .lightbox-img.slide-from-l { transform: translateX(-12vw); opacity: 0; transition: none; }
-  .lightbox.open .lightbox-img.sliding { transition: transform 0.6s var(--ease), opacity 0.45s; }
+  /* Effet cinéma entre deux photos : fondu enchaîné lent + léger zoom */
+  .lb-stage { position: absolute; }
+  .lb-ghost { position: absolute; margin: 0; object-fit: contain; pointer-events: none; opacity: 1; transition: opacity 1s ease; z-index: 1; }
+  .lb-ghost.gone { opacity: 0; }
+  .lightbox.open .lightbox-img.cine-start { opacity: 0; transform: scale(1); transition: none; }
+  .lightbox.open .lightbox-img.cine { opacity: 1; transform: scale(1.04); transition: opacity 1s ease, transform 6s linear; }
   .lb-btn {
     position: absolute; z-index: 3; background: none; border: none; color: var(--white);
     cursor: none; display: flex; align-items: center; justify-content: center;
@@ -1382,6 +1382,7 @@
   const lbImg = document.getElementById('lbImg');
   const lbCount = document.getElementById('lbCount');
   const lbStrip = document.getElementById('lbStrip');
+  const lbStage = document.getElementById('lbStage');
   const photos = [...document.querySelectorAll('.photo-item .photo-img')];
   const pad = n => String(n).padStart(2, '0');
   let lbIndex = 0, thumbs = [];
@@ -1404,7 +1405,7 @@
     const src = photos[lbIndex].currentSrc || photos[lbIndex].src;
     const alt = photos[lbIndex].alt || '';
     clearTimeout(slideTimer);
-    lbImg.classList.remove('slide-out-l', 'slide-out-r', 'slide-from-l', 'slide-from-r', 'sliding');
+    lbImg.classList.remove('cine', 'cine-start');
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (instant || reduce) {
       lbImg.classList.add('fading');
@@ -1412,22 +1413,25 @@
       pre.onload = pre.onerror = () => { lbImg.src = src; lbImg.alt = alt; lbImg.classList.remove('fading'); };
       pre.src = src;
     } else {
-      // La photo actuelle part d'un côté, la nouvelle arrive de l'autre
-      lbImg.classList.add(dir > 0 ? 'slide-out-l' : 'slide-out-r');
+      // Fondu enchaîné : l'ancienne photo s'efface pendant que la nouvelle apparaît
       const pre = new Image();
-      let loaded = false, out = false;
-      const enter = () => {
-        if (!loaded || !out) return;
-        lbImg.classList.remove('slide-out-l', 'slide-out-r');
+      pre.onload = pre.onerror = () => {
+        lbStage.querySelectorAll('.lb-ghost').forEach(g => g.remove());
+        const ghost = document.createElement('img');
+        ghost.className = 'lb-ghost'; ghost.alt = ''; ghost.src = lbImg.src;
+        ghost.style.left = lbImg.offsetLeft + 'px'; ghost.style.top = lbImg.offsetTop + 'px';
+        ghost.style.width = lbImg.offsetWidth + 'px'; ghost.style.height = lbImg.offsetHeight + 'px';
+        ghost.style.transform = getComputedStyle(lbImg).transform;
+        lbStage.appendChild(ghost);
+        lbImg.classList.remove('cine');
+        lbImg.classList.add('cine-start');
         lbImg.src = src; lbImg.alt = alt;
-        lbImg.classList.add(dir > 0 ? 'slide-from-r' : 'slide-from-l');
         void lbImg.offsetWidth;
-        lbImg.classList.remove('slide-from-r', 'slide-from-l');
-        lbImg.classList.add('sliding');
-        slideTimer = setTimeout(() => lbImg.classList.remove('sliding'), 650);
+        lbImg.classList.remove('cine-start');
+        lbImg.classList.add('cine');
+        requestAnimationFrame(() => ghost.classList.add('gone'));
+        slideTimer = setTimeout(() => ghost.remove(), 1100);
       };
-      pre.onload = pre.onerror = () => { loaded = true; enter(); };
-      slideTimer = setTimeout(() => { out = true; enter(); }, 300);
       pre.src = src;
     }
     lbCount.textContent = pad(lbIndex + 1) + ' / ' + pad(photos.length);
@@ -1460,7 +1464,6 @@
   });
   // Glisser le doigt sur la grande photo : gauche/droite pour changer, bas pour fermer
   let touchX = null, touchY = null;
-  const lbStage = document.getElementById('lbStage');
   lbStage.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; }, { passive: true });
   lbStage.addEventListener('touchend', e => {
     if (touchX === null) return;
