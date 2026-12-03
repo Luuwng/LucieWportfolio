@@ -749,7 +749,7 @@
   /* Rail de photos : on voit la précédente et la suivante (style Glisse) */
   .lb-track {
     position: absolute; left: 0; right: 0;
-    top: calc(84px + env(safe-area-inset-top)); bottom: calc(130px + env(safe-area-inset-bottom));
+    top: calc(84px + env(safe-area-inset-top)); bottom: calc(170px + env(safe-area-inset-bottom));
     display: flex; align-items: center; gap: 4vw;
     overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
     padding: 0 calc(50% - var(--lbw) / 2);
@@ -806,19 +806,46 @@
   @keyframes lbUp { from { transform: translateY(100%); } to { transform: none; } }
   @keyframes lbDown { from { transform: translateY(-100%); } to { transform: none; } }
   .lb-total { font-size: 0.65rem; letter-spacing: 0.25em; color: rgba(245,244,242,0.5); padding-bottom: 16px; font-feature-settings: "tnum"; }
-  @media (hover: none), (pointer: coarse) { .lb-btn { cursor: auto; } }
+  /* Bande de miniatures (style Pellicule) */
+  .lb-strip {
+    position: absolute; z-index: 3; bottom: calc(28px + env(safe-area-inset-bottom));
+    left: 50%; transform: translateX(-50%); width: min(52vw, 720px); height: 96px;
+    display: flex; align-items: flex-end; gap: 8px; overflow-x: auto; overflow-y: hidden;
+    scrollbar-width: none; padding: 0 2px;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+            mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  }
+  .lb-strip::-webkit-scrollbar { display: none; }
+  .lb-strip button {
+    flex: none; height: 72px; aspect-ratio: 3 / 4; padding: 0; border: 0; background: #111;
+    opacity: 0.35; cursor: none; position: relative;
+    transition: opacity 0.4s, transform 0.6s var(--ease);
+  }
+  .lb-strip button::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: -8px; height: 1px; background: var(--white);
+    transform: scaleX(0); transition: transform 0.6s var(--ease);
+  }
+  .lb-strip button:hover { opacity: 0.7; }
+  .lb-strip button.cur { opacity: 1; transform: translateY(-10px); }
+  .lb-strip button.cur::after { transform: scaleX(1); }
+  .lb-strip img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  @media (hover: none), (pointer: coarse) { .lb-btn, .lb-strip button { cursor: auto; } }
   @media (max-width: 768px) {
     .lightbox { --lbw: 78vw; }
-    .lb-track { top: calc(64px + env(safe-area-inset-top)); bottom: calc(96px + env(safe-area-inset-bottom)); gap: 3vw; }
+    .lb-track { top: calc(64px + env(safe-area-inset-top)); bottom: calc(190px + env(safe-area-inset-bottom)); gap: 3vw; }
+    .lb-strip { width: 100%; height: 76px; padding: 0 16px; bottom: calc(18px + env(safe-area-inset-bottom)); }
+    .lb-strip button { height: 56px; }
+    .lb-strip button.cur { transform: translateY(-8px); }
     .lb-prev, .lb-next { display: none; }
     .lb-close { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); font-size: 0.72rem; }
-    .lb-num { left: calc(20px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); }
+    .lb-num { left: calc(20px + env(safe-area-inset-left)); bottom: calc(104px + env(safe-area-inset-bottom)); }
     .lb-digit { height: 60px; font-size: 60px; }
     .lb-total { font-size: 0.72rem; padding-bottom: 10px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .lb-track figure, .lb-track img { transition: none; }
     .lb-digit span { animation: none; }
+    .lb-strip button, .lb-strip button::after { transition: none; }
   }
 
   /* Smooth scrollbar */
@@ -1272,6 +1299,7 @@
   <button class="lb-btn lb-close" id="lbClose">Fermer</button>
   <button class="lb-btn lb-prev" id="lbPrev" aria-label="Photo précédente"><svg viewBox="0 0 24 24"><polyline points="15 4 7 12 15 20"/></svg></button>
   <div class="lb-track" id="lbTrack"></div>
+  <div class="lb-strip" id="lbStrip" aria-label="Miniatures"></div>
   <button class="lb-btn lb-next" id="lbNext" aria-label="Photo suivante"><svg viewBox="0 0 24 24"><polyline points="9 4 17 12 9 20"/></svg></button>
   <div class="lb-num" aria-live="polite"><div class="lb-digit" id="lbDigit"></div><span class="lb-total" id="lbTotal"></span></div>
 </div>
@@ -1385,7 +1413,8 @@
   const lbDigit = document.getElementById('lbDigit');
   const photos = [...document.querySelectorAll('.photo-item .photo-img')];
   const pad = n => String(n).padStart(2, '0');
-  let lbIndex = -1, figs = [], lbTick = null;
+  const lbStrip = document.getElementById('lbStrip');
+  let lbIndex = -1, figs = [], thumbs = [], lbTick = null;
   document.getElementById('lbTotal').textContent = '/ ' + pad(photos.length);
   function buildTrack() {
     if (figs.length) return;
@@ -1396,6 +1425,13 @@
       f.appendChild(im);
       f.addEventListener('click', e => { e.stopPropagation(); if (i !== lbIndex) goTo(i); });
       lbTrack.appendChild(f); figs.push(f);
+      const b = document.createElement('button');
+      b.type = 'button'; b.setAttribute('aria-label', 'Photo ' + (i + 1));
+      const ti = document.createElement('img');
+      ti.src = im.src; ti.alt = ''; ti.decoding = 'async'; ti.draggable = false;
+      b.appendChild(ti);
+      b.addEventListener('click', e => { e.stopPropagation(); goTo(i); });
+      lbStrip.appendChild(b); thumbs.push(b);
     });
   }
   function setCurrent(i) {
@@ -1403,6 +1439,9 @@
     const back = lbIndex !== -1 && i < lbIndex;
     lbTrack.classList.toggle('back', back);
     figs.forEach((f, k) => f.classList.toggle('cur', k === i));
+    thumbs.forEach((b, k) => b.classList.toggle('cur', k === i));
+    const tb = thumbs[i];
+    lbStrip.scrollTo({ left: tb.offsetLeft - (lbStrip.clientWidth - tb.offsetWidth) / 2, behavior: lbIndex === -1 ? 'auto' : 'smooth' });
     lbDigit.classList.toggle('back', back);
     lbDigit.innerHTML = '<span>' + pad(i + 1) + '</span>';
     lbIndex = i;
